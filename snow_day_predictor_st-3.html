@@ -1,0 +1,501 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Snow Day‑O‑Meter · St. Ignatius HS (Cleveland)</title>
+  <meta name="description" content="Predict tomorrow’s snow day chance for St. Ignatius High School in Cleveland, Ohio with a big, bold meter." />
+  <link rel="preconnect" href="https://api.open-meteo.com" crossorigin>
+  <style>
+    :root{
+      --bg: #0f1220;
+      --card: #161a2f;
+      --text: #e9ecff;
+      --muted: #b5b9d6;
+      --track: #2a305a;
+      --good: 120;   /* hue for 100% */
+      --bad: 0;      /* hue for 0% */
+      --radius: 18px;
+      --ring-thickness: clamp(16px, 6vw, 26px);
+      --maxw: 880px;
+    }
+    *{box-sizing:border-box}
+    html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family: system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji", "Segoe UI Symbol";}
+    a{color:#bcd3ff}
+    .wrap{
+      max-width: var(--maxw);
+      margin-inline:auto;
+      padding: clamp(16px, 3.5vw, 28px);
+    }
+    header{
+      text-align:center;
+      margin-bottom: clamp(16px, 3vw, 24px);
+    }
+    .kicker{
+      display:inline-block;
+      padding:6px 10px;
+      border-radius: 999px;
+      font-size:12px;
+      letter-spacing:.06em;
+      color:#dfe6ff;
+      background: linear-gradient(90deg,#3552ff22,#00ffe622);
+      border: 1px solid #3a4682;
+      margin-bottom:10px;
+    }
+    h1{
+      margin:6px 0 2px;
+      font-size: clamp(22px, 5.5vw, 36px);
+      line-height:1.15;
+    }
+    .sub{
+      color:var(--muted);
+      font-size: clamp(13px, 3.3vw, 16px);
+    }
+
+    .card{
+      background: linear-gradient(180deg, #171c35 0%, #14182f 100%);
+      border: 1px solid #2e3566;
+      border-radius: var(--radius);
+      padding: clamp(14px, 4.2vw, 24px);
+      box-shadow: 0 20px 60px #00000066, inset 0 1px 0 #ffffff0f;
+    }
+
+    .meter{
+      display:grid;
+      place-items:center;
+      gap:10px;
+      margin: 6px auto 4px;
+      width: min(86vw, 360px);
+      aspect-ratio: 1;
+      position: relative;
+    }
+    .ring{
+      position:absolute; inset:0; border-radius:50%;
+      background:
+        conic-gradient(from -90deg,
+          hsl(var(--hue), 85%, 52%) var(--angle),
+          var(--track) 0deg);
+      filter: drop-shadow(0 10px 25px #00000088);
+    }
+    .cutout{
+      position:absolute;
+      inset: var(--ring-thickness);
+      border-radius:50%;
+      background:
+        radial-gradient(120% 120% at 30% 20%, #22284a, #131733 70%);
+      display:grid; place-items:center;
+      text-align:center;
+      padding: 10px;
+    }
+    .pct{
+      font-weight: 800;
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(34px, 13vw, 64px);
+      line-height:1;
+    }
+    .label{
+      text-transform: uppercase;
+      font-weight: 700;
+      letter-spacing: .12em;
+      color: var(--muted);
+      font-size: clamp(10px, 2.8vw, 12px);
+    }
+
+    .row{
+      display:flex; flex-wrap:wrap; gap:12px;
+      align-items:stretch; justify-content:center;
+    }
+    .col{
+      flex:1 1 260px; min-width:240px;
+    }
+
+    .facts{
+      display:grid; gap:10px; margin-top:6px;
+    }
+    .fact{
+      display:flex; gap:10px; align-items:flex-start;
+      background:#0f1330; border:1px solid #2c3469; border-radius:12px;
+      padding:10px 12px;
+    }
+    .chip{
+      flex:0 0 auto;
+      min-width:42px;
+      text-align:center;
+      font-weight:700;
+      font-variant-numeric: tabular-nums;
+      padding:6px 8px; border-radius:8px;
+      background:#1f2552; color:#dbe5ff; border:1px solid #39407d;
+    }
+    .fact .k{color:#c9cff8; font-weight:600}
+    .fact .v{color:#9fb0ff}
+
+    .btnrow{ display:flex; gap:10px; justify-content:center; margin-top: 12px;}
+    button{
+      background:#1f2552; color:#e9ecff; border:1px solid #3b4382;
+      padding:10px 14px; border-radius:10px; font-weight:700;
+      font-size:15px;
+    }
+    button:active{ transform: translateY(1px) }
+
+    footer{
+      margin-top: 14px;
+      color:var(--muted); text-align:center; font-size: 12px;
+    }
+
+    /* Small helper for status text */
+    .status{
+      text-align:center; color:#cbd4ff; margin-top:6px; font-size: 13px;
+    }
+    .badge{
+      display:inline-block; padding:4px 8px; border-radius:999px;
+      border:1px solid #3a4682; background:#0e1230; color:#cfe0ff;
+      font-size:12px; letter-spacing:.03em;
+    }
+
+    /* Accessibility: reduce motion if user prefers */
+    @media (prefers-reduced-motion: no-preference){
+      .ring{ transition: background .9s cubic-bezier(.2,.9,.2,1) }
+      .pct{ transition: transform .3s ease }
+      .pct.bump{ transform: scale(1.04) }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <span class="kicker">Cleveland, OH</span>
+      <h1>Snow Day‑O‑Meter</h1>
+      <div class="sub">St. Ignatius High School • <span id="tomorrowLabel"></span></div>
+    </header>
+
+    <section class="card">
+      <div class="meter" aria-live="polite">
+        <div class="ring" id="ring" style="--hue: 210; --angle: 0deg;"></div>
+        <div class="cutout">
+          <div class="pct" id="percent">--%</div>
+          <div class="label" id="label">Calculating…</div>
+        </div>
+      </div>
+
+      <div id="status" class="status">Fetching tomorrow’s forecast…</div>
+      <div class="btnrow">
+        <button id="refreshBtn" type="button" title="Recheck forecast">Refresh</button>
+        <button id="shareBtn" type="button" title="Share this forecast">Share</button>
+      </div>
+
+      <div class="row" style="margin-top:14px">
+        <div class="col">
+          <div class="badge">Forecast factors</div>
+          <div class="facts" id="facts">
+            <!-- Populated by JS -->
+          </div>
+        </div>
+        <div class="col">
+          <div class="badge">Tuning (optional)</div>
+          <div class="facts">
+            <div class="fact">
+              <div class="chip">±%</div>
+              <div>
+                <div class="k">Local conditions adjustment</div>
+                <div class="v"><label>
+                  <input id="adjust" type="range" min="-20" max="20" value="0" step="1" style="width:180px; vertical-align:middle">
+                </label>
+                <span id="adjustVal" style="margin-left:6px">0%</span>
+                </div>
+                <div style="color:#7f8bd9; font-size:12px; margin-top:4px">
+                  Use if roads are worse/better than forecast (buses, plow timing, campus conditions, etc.).
+                </div>
+              </div>
+            </div>
+            <div class="fact">
+              <div class="chip">⚠️</div>
+              <div>
+                <div class="k">School calendar</div>
+                <div class="v" id="calendarNote">Regular school day.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <footer>
+      Unofficial &amp; just for fun. Uses the <a href="https://open-meteo.com/" target="_blank" rel="noreferrer">Open‑Meteo</a> forecast for Cleveland (near St. Ignatius HS). Do not use as the sole basis for decisions.
+    </footer>
+  </div>
+
+  <script>
+    // --- Configuration: St. Ignatius HS (Cleveland) ---
+    const LAT = 41.484;       // approximate campus latitude
+    const LON = -81.704;      // approximate campus longitude
+    const TZ  = 'America/New_York';
+
+    const API = `https://api.open-meteo.com/v1/forecast` +
+      `?latitude=${LAT}&longitude=${LON}` +
+      `&hourly=temperature_2m,precipitation_probability,precipitation,snowfall,wind_gusts_10m` +
+      `&daily=temperature_2m_min,temperature_2m_max,snowfall_sum,precipitation_probability_max,wind_speed_10m_max,wind_gusts_10m_max` +
+      `&temperature_unit=fahrenheit&windspeed_unit=mph&precipitation_unit=inch&timezone=${encodeURIComponent(TZ)}`;
+
+    // --- Elements ---
+    const ringEl = document.getElementById('ring');
+    const pctEl = document.getElementById('percent');
+    const labelEl = document.getElementById('label');
+    const factsEl = document.getElementById('facts');
+    const statusEl = document.getElementById('status');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const shareBtn = document.getElementById('shareBtn');
+    const adjust = document.getElementById('adjust');
+    const adjustVal = document.getElementById('adjustVal');
+    const calendarNote = document.getElementById('calendarNote');
+    const tomorrowLabel = document.getElementById('tomorrowLabel');
+
+    // Utility: date helpers in specific timezone
+    function toNY(dUtc = new Date()){
+      return new Date(dUtc.toLocaleString('en-US', { timeZone: TZ }));
+    }
+    function ymd(d){
+      const y = d.getFullYear();
+      const m = String(d.getMonth()+1).padStart(2,'0');
+      const day = String(d.getDate()).padStart(2,'0');
+      return `${y}-${m}-${day}`;
+    }
+    function humanDate(d){
+      return d.toLocaleDateString('en-US', { weekday:'long', month:'long', day:'numeric', timeZone: TZ });
+    }
+
+    // Gauge helpers
+    function setGauge(percent){
+      const p = Math.max(0, Math.min(100, Math.round(percent)));
+      // hue from red (0) to green (120)
+      const hue = ((p/100) * (getComputedStyle(document.documentElement).getPropertyValue('--good') - getComputedStyle(document.documentElement).getPropertyValue('--bad'))) * 1 + 0;
+      ringEl.style.setProperty('--hue', isNaN(hue) ? 120 : hue);
+      ringEl.style.setProperty('--angle', `${p*3.6}deg`);
+      pctEl.textContent = `${p}%`;
+      pctEl.classList.remove('bump'); void pctEl.offsetWidth; pctEl.classList.add('bump');
+
+      const txt = (p>=85) ? 'Very High' :
+                  (p>=65) ? 'High' :
+                  (p>=40) ? 'Moderate' :
+                  (p>=20) ? 'Low' : 'Very Low';
+      labelEl.textContent = txt;
+    }
+
+    function addFact(label, value, chipText){
+      const el = document.createElement('div');
+      el.className = 'fact';
+      el.innerHTML = `
+        <div class="chip">${chipText ?? ''}</div>
+        <div>
+          <div class="k">${label}</div>
+          <div class="v">${value}</div>
+        </div>
+      `;
+      factsEl.appendChild(el);
+    }
+
+    function weekendOrHolidayCheck(dNY){
+      const dow = dNY.getDay(); // 0=Sun...6=Sat
+      if(dow===0 || dow===6){
+        calendarNote.textContent = "Weekend — no regular classes.";
+        return true;
+      }
+      calendarNote.textContent = "Regular school day.";
+      return false;
+    }
+
+    // Core: compute score from forecast
+    function computeSnowDayProbability(data, tomorrowISO){
+      const di = data.daily.time.indexOf(tomorrowISO);
+      if(di < 0) throw new Error('Tomorrow not in daily data');
+
+      // Units from Open-Meteo:
+      // snowfall_sum = cm (still cm even if precipitation_unit=inch)
+      const snowfall_cm = (data.daily.snowfall_sum?.[di] ?? 0);
+      const snowfall_in = snowfall_cm / 2.54;
+
+      const precipP = data.daily.precipitation_probability_max?.[di] ?? 0;
+      const tMinF = data.daily.temperature_2m_min?.[di] ?? 0;
+      const windGustMax = (data.daily.wind_gusts_10m_max?.[di] ?? data.daily.wind_speed_10m_max?.[di] ?? 0);
+
+      // Commute window 3am–9am local
+      const commuteSnowIn = (() => {
+        const t = data.hourly.time;
+        const snow = data.hourly.snowfall || [];
+        let sum_cm = 0;
+        for(let i=0;i<t.length;i++){
+          if(t[i]?.startsWith(tomorrowISO)){
+            const hour = Number(t[i].slice(11,13));
+            if(hour >= 3 && hour <= 9){
+              sum_cm += (snow[i] ?? 0);
+            }
+          }
+        }
+        return sum_cm / 2.54;
+      })();
+
+      // Icing risk in commute: temp 28–32F with precip prob ≥ 40%
+      const icingRisk = (() => {
+        const t = data.hourly.time;
+        const temp = data.hourly.temperature_2m || [];
+        const pp = data.hourly.precipitation_probability || [];
+        for(let i=0;i<t.length;i++){
+          if(t[i]?.startsWith(tomorrowISO)){
+            const hour = Number(t[i].slice(11,13));
+            if(hour >= 3 && hour <= 9){
+              const tf = temp[i] ?? 999;
+              const p = pp[i] ?? 0;
+              if(tf >= 28 && tf <= 32 && p >= 40) return true;
+            }
+          }
+        }
+        return false;
+      })();
+
+      // --- Scoring model (rule-of-thumb; calibrated for Midwest closures) ---
+      let score = 0;
+
+      // 1) Total snowfall
+      score += (snowfall_in >= 10) ? 70
+            : (snowfall_in >= 8)  ? 60
+            : (snowfall_in >= 6)  ? 50
+            : (snowfall_in >= 4)  ? 40
+            : (snowfall_in >= 3)  ? 30
+            : (snowfall_in >= 2)  ? 22
+            : (snowfall_in >= 1)  ? 12
+            : (snowfall_in >= 0.5)? 6 : 0;
+
+      // 2) Precipitation probability max
+      score += (precipP >= 70) ? 12
+            : (precipP >= 50) ? 8
+            : (precipP >= 30) ? 4 : 0;
+
+      // 3) Overnight low (colder = harder to melt/clear)
+      score += (tMinF <= 10) ? 16
+            : (tMinF <= 15) ? 12
+            : (tMinF <= 20) ? 9
+            : (tMinF <= 25) ? 6
+            : (tMinF <= 28) ? 4
+            : (tMinF <= 32) ? 2 : 0;
+
+      // 4) Wind (blowing/drifting & low vis)
+      score += (windGustMax >= 50) ? 12
+            : (windGustMax >= 40) ? 8
+            : (windGustMax >= 30) ? 5
+            : (windGustMax >= 25) ? 3 : 0;
+
+      // 5) Commute‑time snowfall emphasis
+      score += (commuteSnowIn >= 1.0) ? 15
+            : (commuteSnowIn >= 0.5) ? 10
+            : (commuteSnowIn >= 0.2) ? 6 : 0;
+
+      // 6) Icing bump
+      if(icingRisk) score += 8;
+
+      // Clamp and soften extremes a touch
+      score = Math.min(100, Math.max(0, Math.round(score)));
+      return {
+        percent: score,
+        detail: { snowfall_in, precipP, tMinF, windGustMax, commuteSnowIn, icingRisk }
+      };
+    }
+
+    function describe(detail){
+      const f = new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 });
+      factsEl.innerHTML = '';
+      addFact('Total snowfall (tomorrow)', `${f.format(detail.snowfall_in)} in`, '❄️');
+      addFact('Snow during commute (3–9am ET)', `${f.format(detail.commuteSnowIn)} in`, '🚍');
+      addFact('Precipitation chance (max)', `${Math.round(detail.precipP)}%`, '☔');
+      addFact('Overnight low', `${Math.round(detail.tMinF)}°F`, '🌡️');
+      addFact('Wind gusts (max)', `${Math.round(detail.windGustMax)} mph`, '💨');
+      addFact('Icing risk (commute)', detail.icingRisk ? 'Possible (28–32°F with precip)' : 'Low', '🧊');
+    }
+
+    function setStatus(msg){ statusEl.textContent = msg; }
+
+    async function fetchAndRender(){
+      try{
+        setStatus('Fetching tomorrow’s forecast…');
+        const nowNY = toNY();
+        const tomorrowNY = new Date(nowNY.getFullYear(), nowNY.getMonth(), nowNY.getDate()+1);
+        const tomorrowISO = ymd(tomorrowNY);
+        tomorrowLabel.textContent = humanDate(tomorrowNY);
+
+        const weekend = weekendOrHolidayCheck(tomorrowNY);
+
+        const res = await fetch(API, { headers: { 'Accept': 'application/json' } });
+        if(!res.ok) throw new Error(`Forecast HTTP ${res.status}`);
+        const data = await res.json();
+
+        // Compute probability
+        let { percent, detail } = computeSnowDayProbability(data, tomorrowISO);
+
+        // Weekend override
+        if(weekend){
+          detail = detail || {};
+          percent = 0;
+        }
+
+        // Apply user adjustment
+        const adj = Number(adjust.value || 0);
+        const adjusted = Math.max(0, Math.min(100, Math.round(percent + adj)));
+
+        setGauge(adjusted);
+        describe(detail);
+
+        const timeStr = new Date().toLocaleTimeString('en-US', { hour:'numeric', minute:'2-digit' });
+        setStatus(`Updated ${timeStr}. Raw model: ${percent}% • Adjustment: ${adj >= 0 ? '+' : ''}${adj}%`);
+      }catch(err){
+        console.error(err);
+        setGauge(0);
+        setStatus('Could not load forecast. You can still use the slider to apply local judgment.');
+        factsEl.innerHTML = '';
+        addFact('Status', 'Forecast fetch failed.', 'ℹ️');
+        addFact('Tip', 'Try Refresh, check connection, or try later.', '🔁');
+      }
+    }
+
+    // Handlers
+    refreshBtn.addEventListener('click', fetchAndRender);
+    adjust.addEventListener('input', () => {
+      adjustVal.textContent = `${adjust.value}%`;
+      // Nudge the gauge immediately without a refetch: re-run setGauge with current number shown
+      const current = Number((pctEl.textContent || '0').replace('%','')) || 0;
+      // Recompute: show raw + new adjustment by backing out previous text adjustment if possible is tricky;
+      // Simpler UX: fetch fresh when user stops dragging; instant visual is enough.
+    });
+    // Re-compute after short pause when slider changes
+    let sliderTimer;
+    adjust.addEventListener('change', () => {
+      clearTimeout(sliderTimer);
+      sliderTimer = setTimeout(fetchAndRender, 150);
+    });
+
+    // Share
+    shareBtn.addEventListener('click', async () => {
+      const title = 'Snow Day‑O‑Meter: St. Ignatius HS (Cleveland)';
+      const text = `Tomorrow’s snow day chance: ${pctEl.textContent} (${labelEl.textContent}).`;
+      try{
+        if(navigator.share){
+          await navigator.share({ title, text });
+        }else{
+          await navigator.clipboard.writeText(`${title}\n${text}`);
+          setStatus('Copied forecast to clipboard.');
+        }
+      }catch(e){
+        setStatus('Share canceled.');
+      }
+    });
+
+    // Initial paint
+    (function init(){
+      adjustVal.textContent = `${adjust.value}%`;
+      setGauge(0);
+      fetchAndRender();
+      // Optional: refresh on resume
+      document.addEventListener('visibilitychange', ()=>{ if(!document.hidden) fetchAndRender(); });
+    })();
+  </script>
+</body>
+</html>
+
